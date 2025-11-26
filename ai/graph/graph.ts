@@ -9,47 +9,52 @@ import { reviewerNode } from "@/ai/graph/nodes/reviewer";
 
 // 🔹 Agent nodes
 import { setupAgentNode } from "@/ai/agent/setup";
-// import { catalogAgentNode } from "@/ai/graph/agents/catalog";
-// import { operationsAgentNode } from "@/ai/graph/agents/operations";
-// import { insightsAgentNode } from "@/ai/graph/agents/insights";
+import { catalogAgentNode } from "@/ai/agent/catalog";
+import { operationsAgentNode } from "@/ai/agent/operation";
+import { insightsAgentNode } from "@/ai/agent/insight";
 
 export const graph = new StateGraph(MessagesStateSchema)
   // main nodes
-  .addNode("entry", entryNode)
-  .addNode("orchestrator", orchestratorNode)
-  .addNode("reviewer", reviewerNode)
-  .addNode("exit", exitNode)
+  .addNode("entryNode", entryNode)
+  .addNode("orchestratorAgentNode", orchestratorNode)
+  .addNode("reviewerAgentNode", reviewerNode)
+  .addNode("exitNode", exitNode)
   // agent nodes
   .addNode("setupAgentNode", setupAgentNode)
-  // .addNode("catalogAgentNode", catalogAgentNode)
-  // .addNode("operationsAgentNode", operationsAgentNode)
-  // .addNode("insightsAgentNode", insightsAgentNode)
+  .addNode("catalogAgentNode", catalogAgentNode)
+  .addNode("operationsAgentNode", operationsAgentNode)
+  .addNode("insightsAgentNode", insightsAgentNode)
   // edges
-  .addEdge(START, "entry")
-  // orchestrator → agent routing
-  .addConditionalEdges("orchestrator", (state) => state.agent, {
+  .addEdge(START, "entryNode")
+  .addConditionalEdges("entryNode", (state) => state.agent, {
     setup: "setupAgentNode",
-    // catalog: "catalogAgentNode",
-    // operations: "operationsAgentNode",
-    // insights: "insightsAgentNode",
-    exit: "exit",
+    catalog: "catalogAgentNode",
+    operations: "operationsAgentNode",
+    insights: "insightsAgentNode",
+    exit: "exitNode",
+    orchestrator: "orchestratorAgentNode",
+  })
+  .addConditionalEdges("orchestratorAgentNode", (state) => state.agent, {
+    setup: "setupAgentNode",
+    catalog: "catalogAgentNode",
+    operations: "operationsAgentNode",
+    insights: "insightsAgentNode",
+    exit: "exitNode",
   })
   .addConditionalEdges("setupAgentNode", (state) =>
-    state.needsReview ? "reviewer" : "exit"
+    state.needsReview ? "reviewerAgentNode" : "exitNode"
   )
-  // .addConditionalEdges("catalogAgentNode", (state) =>
-  //   state.needsReview ? "reviewer" : "exit"
-  // )
-  // .addConditionalEdges("operationsAgentNode", (state) =>
-  //   state.needsReview ? "reviewer" : "exit"
-  // )
-  // .addConditionalEdges("insightsAgentNode", (state) =>
-  //   state.needsReview ? "reviewer" : "exit"
-  // )
-  // reviewer → entry / exit
-  .addConditionalEdges("reviewer", (state) =>
-    state.needsReview ? "entry" : "exit"
+  .addConditionalEdges("catalogAgentNode", (state) =>
+    state.needsReview ? "reviewerAgentNode" : "exitNode"
   )
-  // exit → END
-  .addEdge("exit", END)
+  .addConditionalEdges("operationsAgentNode", (state) =>
+    state.needsReview ? "reviewerAgentNode" : "exitNode"
+  )
+  .addConditionalEdges("insightsAgentNode", (state) =>
+    state.needsReview ? "reviewerAgentNode" : "exitNode"
+  )
+  .addConditionalEdges("reviewerAgentNode", (state) =>
+    state.needsReview ? "entryNode" : "exitNode"
+  )
+  .addEdge("exitNode", END)
   .compile();
