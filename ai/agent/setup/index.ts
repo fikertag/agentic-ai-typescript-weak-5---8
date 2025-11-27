@@ -1,9 +1,6 @@
-import z from "zod";
-import { MessagesStateSchema } from "@/ai/context/shared";
+import { MessagesState } from "@/ai/context/shared";
 
-export async function setupAgentNode(
-  state: z.infer<typeof MessagesStateSchema>
-) {
+export async function setupAgentNode(state: MessagesState) {
   console.log("Hello world from Setup Agent!");
-  return state; // return state so the graph continues
+  return state;
 }
