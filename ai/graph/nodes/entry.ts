@@ -5,6 +5,7 @@ export async function entryNode(state: MessagesState) {
 
   const fastTrackTriggers = ["hi", "hello", "hey", "help"];
   if (fastTrackTriggers.includes(input)) {
+    console.log("Fast-tracking to exit node.", input);
     return {
       ...state,
       agent: "exit",
@@ -12,13 +13,18 @@ export async function entryNode(state: MessagesState) {
     };
   }
 
-  // Keyword / regex routing
-  const setupKeywords = /(setup|create|payment|integration)/i;
-  const catalogKeywords = /(product|category|catalog)/i;
-  const operationsKeywords = /(order|inventory|customer|feedback)/i;
-  const insightsKeywords = /(report|analytics|question|marketing)/i;
+  const setupKeywords = /(create my store key|customize my store key)/i;
+
+  const catalogKeywords = /(add a product key|edit my product key)/i;
+
+  const operationsKeywords = /(manage my orders key|update my inventory key)/i;
+
+  const insightsKeywords = /(show my analytics key|give me insights key)/i;
+
+  const rgaKeywords = /(ethify help key|ethify question key)/i;
 
   if (setupKeywords.test(input)) {
+    console.log("Routing to setup agent.");
     return { ...state, agent: "setup" };
   }
   if (catalogKeywords.test(input)) {
