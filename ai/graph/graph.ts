@@ -1,4 +1,4 @@
-import { StateGraph, START, END } from "@langchain/langgraph";
+import { StateGraph, START, END, MemorySaver } from "@langchain/langgraph";
 import { MessagesStateSchema } from "@/ai/context/shared";
 
 // 🔹 Node imports
@@ -9,14 +9,17 @@ import { reviewerNode } from "@/ai/graph/nodes/reviewer";
 
 // 🔹 Agent nodes
 import { setupAgentNode } from "@/ai/agent/setup";
+import { rgaAgentNode } from "@/ai/agent/rga";
 import { catalogAgentNode } from "@/ai/agent/catalog";
 import { operationsAgentNode } from "@/ai/agent/operation";
 import { insightsAgentNode } from "@/ai/agent/insight";
+console.log("Building state graph...");
+export const builder = new StateGraph(MessagesStateSchema)
 
-export const graph = new StateGraph(MessagesStateSchema)
   // main nodes
   .addNode("entryNode", entryNode)
   .addNode("orchestratorAgentNode", orchestratorNode)
+  .addNode("rgaAgentNode", rgaAgentNode)
   .addNode("reviewerAgentNode", reviewerNode)
   .addNode("exitNode", exitNode)
   // agent nodes
@@ -31,6 +34,7 @@ export const graph = new StateGraph(MessagesStateSchema)
     catalog: "catalogAgentNode",
     operations: "operationsAgentNode",
     insights: "insightsAgentNode",
+    rga: "rgaAgentNode",
     exit: "exitNode",
     orchestrator: "orchestratorAgentNode",
   })
@@ -39,6 +43,7 @@ export const graph = new StateGraph(MessagesStateSchema)
     catalog: "catalogAgentNode",
     operations: "operationsAgentNode",
     insights: "insightsAgentNode",
+    rga: "rgaAgentNode",
     exit: "exitNode",
   })
   .addConditionalEdges("setupAgentNode", (state) =>
@@ -56,5 +61,8 @@ export const graph = new StateGraph(MessagesStateSchema)
   .addConditionalEdges("reviewerAgentNode", (state) =>
     state.needsReview ? "entryNode" : "exitNode"
   )
-  .addEdge("exitNode", END)
-  .compile();
+  .addEdge("rgaAgentNode", "exitNode")
+  .addEdge("exitNode", END);
+const checkpointer = new MemorySaver();
+
+export const graph = builder.compile({ checkpointer });
