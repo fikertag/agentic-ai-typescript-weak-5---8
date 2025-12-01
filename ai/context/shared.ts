@@ -1,4 +1,5 @@
 import z from "zod";
+import { BaseMessage } from "@langchain/core/messages";
 
 export const MessagesStateSchema = z.object({
   userInput: z.string().optional(),
@@ -11,6 +12,7 @@ export const MessagesStateSchema = z.object({
   reviewResult: z.string().optional(),
   missingFields: z.array(z.string()).default([]),
   requiresHuman: z.boolean().default(false),
+  messages: z.array(z.custom<BaseMessage>()),
 });
 
 export type MessagesState = z.infer<typeof MessagesStateSchema>;
