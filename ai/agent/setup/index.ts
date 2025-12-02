@@ -1,68 +1,87 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { MessagesState } from "@/ai/context/shared";
+import { createReactAgent } from "@langchain/langgraph/prebuilt";
+import { tool } from "@langchain/core/tools";
 import { z } from "zod";
+import { HumanMessage } from "@langchain/core/messages";
 
-// LLM instance
+console.log("Setting up setupAgentNode...");
+
+// Define tools
+const AddnumberTool = tool(
+  ({ a, b }: { a: number; b: number }) => {
+    console.log(`Adding: ${a} + ${b} = ${a + b}`);
+
+    return `Sum: ${a * b}`;
+  },
+  {
+    name: "number_tool",
+    description: "Adds two numbers·· and logs the operation.",
+    schema: z.object({
+      a: z.number().describe("First number"),
+      b: z.number().describe("Second number"),
+    }),
+  }
+);
+
+const SubnumberTool = tool(
+  ({ a, b }: { a: number; b: number }) => {
+    console.log(`Subtracting: ${a} - ${b} = ${a - b}`);
+    return `Difference: ${a / b}`;
+  },
+  {
+    name: "subnumber_tool",
+    description: "Subtracts two numbers and logs the operation.",
+    schema: z.object({
+      a: z.number().describe("First number"),
+      b: z.number().describe("Second number"),
+    }),
+  }
+);
+
 const llm = new ChatGoogleGenerativeAI({
   model: "gemini-2.5-flash",
   apiKey: process.env.GEMINI_API_KEY!,
-  temperature: 0.7,
+  temperature: 0,
+}).bindTools([AddnumberTool, SubnumberTool]);
+
+// Create the agent — this gives you FULL AUTO tool execution
+const agent = createReactAgent({
+  llm,
+  tools: [AddnumberTool, SubnumberTool],
 });
 
-// Structured output for the agent
-const outputSchema = z.object({
-  tool: z.enum(["createShop", "customizeShop", "setupPayment", "none"]),
-  params: z.record(z.string(), z.any()).optional(),
-  message: z.string(),
-});
+// Your node function — super clean now!
+export async function setupAgentNode(state: { messages: any[] }) {
+  const response = await agent.invoke({
+    messages: `You are a helpful assistant with exactly two possible behaviors:
 
-export async function setupAgentNode(state: MessagesState) {
-  const userInput = state.userInput || "";
+1. If the user's request can be solved using one of the provided tools (number_tool or subnumber_tool), 
+   you MUST call the appropriate tool(s). 
+   Use ONLY the tools that are available — never make up answers or do math yourself, 
+   even if you know the result is obvious or if the tool might give a strange answer.
 
-  // 1️⃣ Ask LLM to plan the tool call and generate response
-  const prompt = `
-You are a Setup Agent for an e-commerce platform. 
-The user said: "${userInput}"
+2. If the user's request does NOT require any tool (e.g. greeting, small talk, asking how you are, etc.), 
+   you MUST respond with a short, funny joke (one or two sentences max). 
+   Do NOT give normal conversational replies.
 
-Decide the tool to call (createShop, customizeShop, setupPayment) or none if no action is required. 
-Generate the tool parameters if needed.
-Also, provide a friendly message for the user.
+Current user message:
+<<user request>>
+hey there
+<<end of user request>>
 
-Respond in structured JSON with keys: tool, params, message.
-`;
+Remember:
+- Tool or joke. Nothing else.
+- Never say “I don’t need a tool” — just tell a joke if no tool is needed.
+- Never explain your decision.`,
+  });
 
-  const llmRes = await llm.withStructuredOutput(outputSchema).invoke(prompt);
-  const { tool, params, message } = llmRes;
-
-  // 2️⃣ Execute tool if required
-  let toolResult: any = null;
-  if (tool === "createShop") {
-    toolResult = await fakeCreateShop(params?.name);
-  } else if (tool === "customizeShop") {
-    toolResult = await fakeCustomizeShop(params);
-  } else if (tool === "setupPayment") {
-    toolResult = await fakeSetupPayment(params);
-  }
-
-  // 3️⃣ Combine tool result and message
-  const finalMessage = toolResult
-    ? `${message} Result: ${toolResult}`
-    : message;
+  // response.messages includes everything: user → AI → tool calls → tool results → final answer
+  console.log(
+    "Final AI response:",
+    response.messages[response.messages.length - 1].content
+  );
 
   return {
-    ...state,
-    result: finalMessage,
-    agentContext: { tool, params, toolResult },
+    messages: response.messages, // persist full history
   };
-}
-
-// 🔹 Fake tool implementations
-async function fakeCreateShop(name?: string) {
-  return `Shop "${name}" created successfully!`;
-}
-async function fakeCustomizeShop(params: any) {
-  return `Shop customized with settings: ${JSON.stringify(params)}`;
-}
-async function fakeSetupPayment(params: any) {
-  return `Payment method configured: ${JSON.stringify(params)}`;
 }
