@@ -1,66 +1,19 @@
-// app/api/graph/route.ts
 import { NextRequest } from "next/server";
 import { graph } from "@/ai/graph/graph";
 import { HumanMessage } from "@langchain/core/messages";
-import type { RunnableConfig } from "@langchain/core/runnables";
-
-// Type for HITL resume payload (LangGraph Command format)
-type Decision =
-  | { type: "approve" }
-  | { type: "reject"; message?: string }
-  | { type: "edit"; editedAction: { name: string; args: any } };
-
-type HITLResumeInput = {
-  decisions: Decision[];
-};
-
-interface RequestBody {
-  userInput?: string;
-  thread_id: string;
-  interruptResponse?: HITLResumeInput | string; // flexible input
-}
+import { Command } from "@langchain/langgraph"; // Add this import
 
 export const POST = async (req: NextRequest) => {
-  try {
-    const body: RequestBody = await req.json();
-    const { userInput, thread_id, interruptResponse } = body;
+  const { userInput, thread_id, interruptResponse } = await req.json();
+  if (!thread_id) {
+    return new Response("thread_id required", { status: 400 });
+  }
 
-    if (!thread_id) {
-      return Response.json(
-        { success: false, error: "thread_id is required" },
-        { status: 400 }
-      );
-    }
+  const config = { configurable: { thread_id: thread_id } };
 
-    const config: RunnableConfig = { configurable: { thread_id } };
-
-    // Case 1: Resuming from human interrupt (HITL)
-    if (interruptResponse) {
-      const parsed =
-        typeof interruptResponse === "string"
-          ? JSON.parse(interruptResponse)
-          : interruptResponse;
-
-      const result = await graph.invoke(parsed, config);
-
-      return Response.json({
-        success: true,
-        result: result.result ?? result,
-        thread_id,
-        resumed: true,
-      });
-    }
-
-    // Case 2: New user message
-    if (!userInput || typeof userInput !== "string") {
-      return Response.json(
-        { success: false, error: "userInput is required for new messages" },
-        { status: 400 }
-      );
-    }
-
-    const result = await graph.invoke(
-      {
+  const initialState = interruptResponse
+    ? new Command({ resume: interruptResponse })
+    : {
         messages: [new HumanMessage(userInput)],
         userInput,
         agent: "none",
@@ -68,21 +21,58 @@ export const POST = async (req: NextRequest) => {
         needsReview: false,
         missingFields: [],
         requiresHuman: false,
-      },
-      config
-    );
+        thread_id: thread_id,
+      };
 
-    return Response.json({
-      success: true,
-      result: result.result ?? result,
-      thread_id,
-      resumed: false,
+  if (interruptResponse) {
+    // For resume, invoke to get the final state
+    const result = await graph.invoke(initialState as any, config);
+    const data = { messages: result.messages };
+    return new Response(`data: ${JSON.stringify(data)}\n\n`, {
+      headers: { "Content-Type": "text/event-stream" },
     });
-  } catch (error: any) {
-    console.error("Graph invoke error:", error);
-    return Response.json(
-      { success: false, error: error.message || "Internal server error" },
-      { status: 500 }
-    );
+  } else {
+    // For initial, stream with updates
+    const stream = await graph.stream(initialState as any, config);
+    return streamResponse(stream);
   }
 };
+
+// ... existing transform and streamResponse functions ...
+// Convert LangGraph stream → SSE with interrupt support
+async function* transform(stream: any) {
+  for await (const chunk of stream) {
+    // Detect interrupt
+    if (chunk.__interrupt__?.[0]?.value?.actionRequests) {
+      yield `event: interrupt\ndata: ${JSON.stringify(
+        chunk.__interrupt__[0].value
+      )}\n\n`;
+      return; // stop streaming — wait for human
+    }
+
+    // Normal update
+    yield `event: update\ndata: ${JSON.stringify(chunk)}\n\n`;
+  }
+  yield `event: end\ndata: {}\n\n`;
+}
+
+function streamResponse(stream: any) {
+  return new Response(
+    new ReadableStream({
+      async start(controller) {
+        const encoder = new TextEncoder();
+        for await (const event of transform(stream)) {
+          controller.enqueue(encoder.encode(event));
+        }
+        controller.close();
+      },
+    }),
+    {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      },
+    }
+  );
+}
