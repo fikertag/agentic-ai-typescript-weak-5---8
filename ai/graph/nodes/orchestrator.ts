@@ -11,15 +11,11 @@ const llm = new ChatGoogleGenerativeAI({
 });
 
 const outputSchema = z.object({
-  agent: z.enum(["setup", "catalog", "operations", "insights", "exit", "rga"]),
+  agent: z.enum(["setup", "catalog", "operations", "insights", "rga"]),
 });
 
 export async function orchestratorNode(state: MessagesState) {
-  const input =
-    state.messages
-      ?.map((m) => m.text)
-      .join(" ")
-      .toLowerCase() || "";
+  const input = state.userInput;
   const prompt = buildPromptFromConfig(orchestratorPrompt, input);
   const llmRes = await llm.withStructuredOutput(outputSchema).invoke(prompt);
   const agentChoice = llmRes.agent;
