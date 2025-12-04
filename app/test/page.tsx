@@ -112,6 +112,21 @@ export default function ChatPage() {
     });
   };
 
+  const handleEdit = (editedArgs: any) => {
+    const action = interrupt.actionRequests[0];
+    sendMessage(undefined, {
+      decisions: [
+        {
+          type: "edit",
+          editedAction: {
+            name: action.name,
+            args: editedArgs,
+          },
+        },
+      ],
+    });
+  };
+
   return (
     <div className="container mx-auto flex flex-col h-screen max-w-4xl p-4">
       <div className="flex-1 overflow-y-auto mb-4 space-y-4">
@@ -152,6 +167,7 @@ export default function ChatPage() {
             interrupt={interrupt}
             onApprove={handleApprove}
             onReject={handleReject}
+            onEdit={handleEdit}
           />
         )}
       </div>

@@ -38,6 +38,6 @@ export async function entryNode(state: MessagesState) {
   }
   return {
     ...state,
-    agent: "orchestrator",
+    agent: "setup",
   };
 }
