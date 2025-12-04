@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { graph } from "@/ai/graph/graph";
 import { HumanMessage } from "@langchain/core/messages";
-import { Command } from "@langchain/langgraph"; // Add this import
+import { Command } from "@langchain/langgraph";
+import { BaseMessage } from "@langchain/core/messages";
 
 export const POST = async (req: NextRequest) => {
   const { userInput, thread_id, interruptResponse } = await req.json();
@@ -25,15 +26,46 @@ export const POST = async (req: NextRequest) => {
       };
 
   if (interruptResponse) {
+    console.log("Resuming from interrupt with response:", interruptResponse);
     // For resume, invoke to get the final state
     const result = await graph.invoke(initialState as any, config);
-    const data = { messages: result.messages };
+
+    const data = {
+      messages: result.messages.filter((msg: any) => {
+        const msgType = msg.constructor.name;
+        if (msgType === "HumanMessage") return true;
+        if (
+          msgType === "AIMessage" &&
+          !msg.to &&
+          typeof msg.content === "string"
+        )
+          return true;
+        return false;
+      }),
+    };
+    console.log("Filtered messages:", data.messages);
     return new Response(`data: ${JSON.stringify(data)}\n\n`, {
       headers: { "Content-Type": "text/event-stream" },
     });
   } else {
-    // For initial, stream with updates
-    const stream = await graph.stream(initialState as any, config);
+    console.log("Starting new interaction with input:", userInput);
+    const stream = await graph.stream(
+      {
+        messages: [new HumanMessage(userInput)],
+        userInput,
+        agent: "none",
+        agentContext: {},
+        needsReview: false,
+        missingFields: [],
+        requiresHuman: false,
+        thread_id: thread_id,
+      },
+      {
+        ...config,
+        streamMode: "values",
+      }
+    );
+
     return streamResponse(stream);
   }
 };

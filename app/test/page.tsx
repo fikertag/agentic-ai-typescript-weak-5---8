@@ -10,7 +10,7 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [interrupt, setInterrupt] = useState<any>(null); // ← added
 
-  const threadId = "conversation_1234";
+  const threadId = "conversation_123cvd4";
 
   const sendMessage = async (userInput?: string, interruptResponse?: any) => {
     if (isLoading) return;
@@ -55,6 +55,8 @@ export default function ChatPage() {
         const line = lines[i];
 
         if (line.startsWith("event: interrupt")) {
+          console.log("UI: Interrupt event received"); // Add this line
+
           // Find the data line after the event
           for (let j = i + 1; j < lines.length; j++) {
             if (lines[j].startsWith("data: ")) {
@@ -69,9 +71,13 @@ export default function ChatPage() {
         if (line.startsWith("data: ")) {
           try {
             const data = JSON.parse(line.slice(6));
+            console.log("UI: Data received:", data); // Add this line
             if (data.messages && Array.isArray(data.messages)) {
               const newMessages = data.messages.map((msg: any) => {
-                const content = msg.content || msg.kwargs?.content || "";
+                let content = msg.content || msg.kwargs?.content || "";
+                if (typeof content === "object") {
+                  content = JSON.stringify(content);
+                }
                 const role =
                   msg.id?.[2] === "HumanMessage" ? "user" : "assistant";
                 return { role, content };
